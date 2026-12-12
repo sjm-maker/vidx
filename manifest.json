@@ -1,0 +1,32 @@
+{
+  "name": "SilenceCut — Offline Silence Video Trimmer",
+  "short_name": "SilenceCut",
+  "description": "100% offline, stateless video silence trimmer. Automatically detects intentional pauses and splits video into clean clips directly on your device.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F7F7F5",
+  "theme_color": "#141414",
+  "categories": ["utilities", "video", "productivity"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

@@ -1,0 +1,1312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#141414" id="meta-theme-color" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="Offline, stateless video silence trimmer. Detect intentional pauses and export clean clips locally." />
+  <title>SilenceCut</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <style>
+    :root {
+      --bg: #F7F7F5;
+      --surface: #EFEFED;
+      --fg: #141414;
+      --muted: #666660;
+      --line: #D8D8D3;
+      --accent: #141414;
+      --accent-fg: #F7F7F5;
+      --cut: #C93B36;
+      --keep: #2A6F4B;
+      --keep-bg: rgba(42, 111, 75, 0.14);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    [data-theme="dark"] {
+      --bg: #111111;
+      --surface: #1A1A19;
+      --fg: #F2F2EF;
+      --muted: #93938D;
+      --line: #2C2C2A;
+      --accent: #F2F2EF;
+      --accent-fg: #111111;
+      --cut: #E05A54;
+      --keep: #4CAF7A;
+      --keep-bg: rgba(76, 175, 122, 0.16);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--sans);
+      line-height: 1.5;
+      min-height: 100dvh;
+    }
+
+    .app-shell {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 1.25rem 1.25rem 4rem;
+    }
+
+    /* Top Bar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid var(--line);
+      margin-bottom: 1.75rem;
+    }
+
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 0.65rem;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+
+    .badge {
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--muted);
+      border: 1px solid var(--line);
+      padding: 0.15rem 0.45rem;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .icon-btn {
+      background: transparent;
+      border: 1px solid var(--line);
+      color: var(--fg);
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      padding: 0.4rem 0.65rem;
+      cursor: pointer;
+      transition: opacity 0.15s ease;
+    }
+
+    .icon-btn:active {
+      opacity: 0.65;
+    }
+
+    /* Dropzone */
+    .upload-zone {
+      border: 1px dashed var(--line);
+      padding: 3rem 1.5rem;
+      text-align: center;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .upload-zone:hover,
+    .upload-zone.dragover {
+      border-color: var(--fg);
+      background: var(--surface);
+    }
+
+    .upload-title {
+      font-size: 1.1rem;
+      font-weight: 500;
+      margin: 0 0 0.4rem;
+    }
+
+    .upload-sub {
+      font-size: 0.875rem;
+      color: var(--muted);
+      margin: 0 0 1.25rem;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      background: var(--accent);
+      color: var(--accent-fg);
+      border: 1px solid var(--accent);
+      font-family: var(--sans);
+      font-size: 0.9rem;
+      font-weight: 500;
+      padding: 0.75rem 1.35rem;
+      cursor: pointer;
+      min-height: 44px;
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45rem;
+      background: transparent;
+      color: var(--fg);
+      border: 1px solid var(--line);
+      font-family: var(--sans);
+      font-size: 0.875rem;
+      font-weight: 500;
+      padding: 0.65rem 1.1rem;
+      cursor: pointer;
+      min-height: 44px;
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--fg);
+    }
+
+    .btn-secondary:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    /* Workspace */
+    .hidden {
+      display: none !important;
+    }
+
+    .file-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid var(--line);
+      margin-bottom: 1.5rem;
+    }
+
+    .file-meta {
+      min-width: 0;
+    }
+
+    .file-name {
+      font-weight: 600;
+      font-size: 0.95rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 65vw;
+    }
+
+    .file-stats {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 0.15rem;
+    }
+
+    /* Controls Grid */
+    .controls-section {
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 1.5rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .controls-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1.25rem;
+    }
+
+    @media (max-width: 640px) {
+      .controls-grid {
+        grid-template-columns: 1fr;
+        gap: 1rem;
+      }
+    }
+
+    .control-item label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 0.45rem;
+    }
+
+    .control-item label span.val {
+      font-family: var(--mono);
+      color: var(--fg);
+      font-weight: 600;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--fg);
+      height: 28px;
+      cursor: pointer;
+    }
+
+    /* Timeline Waveform */
+    .timeline-wrap {
+      margin-bottom: 1.5rem;
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 1.5rem;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 0.75rem;
+    }
+
+    .section-title {
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+
+    .legend {
+      display: flex;
+      gap: 1rem;
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
+    .legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+
+    .dot-keep, .dot-cut {
+      width: 8px;
+      height: 8px;
+      display: inline-block;
+    }
+
+    .dot-keep { background: var(--keep); }
+    .dot-cut { background: var(--cut); }
+
+    canvas#waveform {
+      width: 100%;
+      height: 112px;
+      display: block;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      cursor: pointer;
+    }
+
+    /* Export Bar */
+    .export-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding-bottom: 1.5rem;
+      border-bottom: 1px solid var(--line);
+      margin-bottom: 1.5rem;
+    }
+
+    .summary-numbers {
+      font-size: 0.92rem;
+    }
+
+    .summary-numbers strong {
+      font-family: var(--mono);
+    }
+
+    .export-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.65rem;
+    }
+
+    /* Progress Status */
+    .status-box {
+      padding: 1rem;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      margin-bottom: 1.5rem;
+      font-size: 0.875rem;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 4px;
+      background: var(--line);
+      margin-top: 0.65rem;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--fg);
+      transition: width 0.15s linear;
+    }
+
+    /* Clip List */
+    .clip-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .clip-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.85rem 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .clip-info {
+      display: flex;
+      align-items: center;
+      gap: 0.85rem;
+      min-width: 0;
+    }
+
+    .clip-num {
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      color: var(--muted);
+      width: 2.2rem;
+      flex-shrink: 0;
+    }
+
+    .clip-time {
+      font-family: var(--mono);
+      font-size: 0.88rem;
+    }
+
+    .clip-dur {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .clip-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-shrink: 0;
+    }
+
+    .mini-btn {
+      background: transparent;
+      border: 1px solid var(--line);
+      color: var(--fg);
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      padding: 0.4rem 0.65rem;
+      cursor: pointer;
+      min-height: 36px;
+    }
+
+    .mini-btn:hover {
+      border-color: var(--fg);
+    }
+
+    .mini-btn.ready {
+      border-color: var(--keep);
+      color: var(--keep);
+    }
+
+    .mini-btn.remove {
+      color: var(--muted);
+    }
+
+    /* Preview Player */
+    .preview-box {
+      margin-bottom: 1.5rem;
+      border: 1px solid var(--line);
+      background: #000;
+    }
+
+    .preview-box video {
+      width: 100%;
+      max-height: 340px;
+      display: block;
+    }
+
+    .preview-caption {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--surface);
+      color: var(--fg);
+      padding: 0.5rem 0.85rem;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      border-top: 1px solid var(--line);
+    }
+
+    /* Footer */
+    footer {
+      margin-top: 3rem;
+      padding-top: 1rem;
+      border-top: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    footer a {
+      color: var(--muted);
+      text-underline-offset: 3px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <h1>SilenceCut</h1>
+        <span class="badge">Offline &middot; Stateless</span>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" class="icon-btn" id="themeToggle" aria-label="Toggle theme">Dark</button>
+      </div>
+    </header>
+
+    <!-- STEP 1: Upload -->
+    <section id="uploadSection">
+      <div class="upload-zone" id="dropZone">
+        <p class="upload-title">Select a video to strip silences</p>
+        <p class="upload-sub">Processes 100% locally in device memory. Nothing is saved or uploaded.</p>
+        <button type="button" class="btn-primary" id="selectFileBtn">Choose Video</button>
+        <input type="file" id="fileInput" accept="video/*" class="hidden" />
+      </div>
+    </section>
+
+    <!-- STEP 2: Workspace -->
+    <section id="workspaceSection" class="hidden">
+      <div class="file-bar">
+        <div class="file-meta">
+          <div class="file-name" id="fileName">video.mp4</div>
+          <div class="file-stats" id="fileStats">00:00 &middot; 0 MB</div>
+        </div>
+        <button type="button" class="btn-secondary" id="resetBtn">New Video</button>
+      </div>
+
+      <!-- Detection Parameters -->
+      <div class="controls-section">
+        <div class="controls-grid">
+          <div class="control-item">
+            <label for="minSilence">
+              <span>Min Pause to Cut</span>
+              <span class="val" id="minSilenceVal">3.0s</span>
+            </label>
+            <input type="range" id="minSilence" min="1.0" max="10.0" step="0.5" value="3.0" />
+          </div>
+
+          <div class="control-item">
+            <label for="thresholdDb">
+              <span>Silence Threshold</span>
+              <span class="val" id="thresholdDbVal">-38 dB</span>
+            </label>
+            <input type="range" id="thresholdDb" min="-60" max="-18" step="1" value="-38" />
+          </div>
+
+          <div class="control-item">
+            <label for="paddingSec">
+              <span>Edge Buffer</span>
+              <span class="val" id="paddingSecVal">0.20s</span>
+            </label>
+            <input type="range" id="paddingSec" min="0.00" max="1.00" step="0.05" value="0.20" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Waveform Timeline -->
+      <div class="timeline-wrap">
+        <div class="section-header">
+          <span class="section-title">Audio Energy &amp; Cut Map</span>
+          <div class="legend">
+            <span><i class="dot-keep"></i> Keep</span>
+            <span><i class="dot-cut"></i> Cut (&ge;<span id="legendSec">3.0</span>s)</span>
+          </div>
+        </div>
+        <canvas id="waveform" width="760" height="112"></canvas>
+      </div>
+
+      <!-- Optional Video Preview -->
+      <div class="preview-box hidden" id="previewBox">
+        <video id="previewVideo" playsinline controls></video>
+        <div class="preview-caption">
+          <span id="previewLabel">Clip Preview</span>
+          <button type="button" class="mini-btn" id="closePreviewBtn">Close</button>
+        </div>
+      </div>
+
+      <!-- Status / Progress -->
+      <div class="status-box hidden" id="statusBox">
+        <div id="statusText">Scanning audio track...</div>
+        <div class="progress-track">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+      </div>
+
+      <!-- Export Actions -->
+      <div class="export-bar">
+        <div class="summary-numbers" id="summaryText">
+          <strong>0</strong> clips detected
+        </div>
+        <div class="export-actions">
+          <button type="button" class="btn-primary" id="exportAllZipBtn">Export All (.zip)</button>
+        </div>
+      </div>
+
+      <!-- Detected Clips -->
+      <ul class="clip-list" id="clipList"></ul>
+    </section>
+
+    <footer>
+      <span>In-memory only &middot; Wipes on close</span>
+      <a href="./privacy.html">Privacy Policy</a>
+    </footer>
+  </div>
+
+  <!-- Hidden processing elements -->
+  <video id="procVideo" playsinline muted class="hidden"></video>
+  <canvas id="procCanvas" class="hidden"></canvas>
+
+  <script>
+    // Register Service Worker for offline shell capability
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+
+    // Theme management
+    const themeToggle = document.getElementById('themeToggle');
+    const metaTheme = document.getElementById('meta-theme-color');
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    let currentTheme = prefersDark ? 'dark' : 'light';
+
+    function applyTheme(theme) {
+      currentTheme = theme;
+      document.documentElement.setAttribute('data-theme', theme);
+      themeToggle.textContent = theme === 'dark' ? 'Light' : 'Dark';
+      metaTheme.setAttribute('content', theme === 'dark' ? '#111111' : '#F7F7F5');
+      if (state.peaks.length) drawWaveform();
+    }
+    applyTheme(currentTheme);
+    themeToggle.addEventListener('click', () => {
+      applyTheme(currentTheme === 'dark' ? 'light' : 'dark');
+    });
+
+    // Ephemeral in-memory state (wiped on refresh/reset)
+    const state = {
+      file: null,
+      objectUrl: null,
+      duration: 0,
+      sampleRate: 0,
+      peaks: [],       // RMS energy per 0.05s window
+      windowSec: 0.05, // 50ms resolution
+      segments: [],    // [{ id, start, end, blob, ext }]
+      isExporting: false,
+      stopPreviewAt: null
+    };
+
+    // DOM refs
+    const uploadSection = document.getElementById('uploadSection');
+    const workspaceSection = document.getElementById('workspaceSection');
+    const dropZone = document.getElementById('dropZone');
+    const selectFileBtn = document.getElementById('selectFileBtn');
+    const fileInput = document.getElementById('fileInput');
+    const resetBtn = document.getElementById('resetBtn');
+    const fileNameEl = document.getElementById('fileName');
+    const fileStatsEl = document.getElementById('fileStats');
+
+    const minSilenceInput = document.getElementById('minSilence');
+    const minSilenceVal = document.getElementById('minSilenceVal');
+    const thresholdDbInput = document.getElementById('thresholdDb');
+    const thresholdDbVal = document.getElementById('thresholdDbVal');
+    const paddingSecInput = document.getElementById('paddingSec');
+    const paddingSecVal = document.getElementById('paddingSecVal');
+    const legendSecEl = document.getElementById('legendSec');
+
+    const waveformCanvas = document.getElementById('waveform');
+    const wfCtx = waveformCanvas.getContext('2d');
+    const summaryText = document.getElementById('summaryText');
+    const clipList = document.getElementById('clipList');
+    const exportAllZipBtn = document.getElementById('exportAllZipBtn');
+
+    const statusBox = document.getElementById('statusBox');
+    const statusText = document.getElementById('statusText');
+    const progressFill = document.getElementById('progressFill');
+
+    const previewBox = document.getElementById('previewBox');
+    const previewVideo = document.getElementById('previewVideo');
+    const previewLabel = document.getElementById('previewLabel');
+    const closePreviewBtn = document.getElementById('closePreviewBtn');
+
+    // Helpers
+    function formatTime(sec) {
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      const ms = Math.floor((sec % 1) * 10);
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${ms}`;
+    }
+
+    function dbToLinear(db) {
+      return Math.pow(10, db / 20);
+    }
+
+    function setStatus(msg, pct = null) {
+      statusBox.classList.remove('hidden');
+      statusText.textContent = msg;
+      if (pct !== null) {
+        progressFill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+      }
+    }
+
+    function hideStatus() {
+      statusBox.classList.add('hidden');
+      progressFill.style.width = '0%';
+    }
+
+    // File selection handlers
+    selectFileBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      fileInput.click();
+    });
+    dropZone.addEventListener('click', () => fileInput.click());
+    dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropZone.classList.add('dragover');
+    });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+      if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+        handleVideoFile(e.dataTransfer.files[0]);
+      }
+    });
+    fileInput.addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) {
+        handleVideoFile(e.target.files[0]);
+      }
+    });
+
+    resetBtn.addEventListener('click', () => {
+      if (state.isExporting) return;
+      if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
+      previewVideo.pause();
+      previewVideo.removeAttribute('src');
+      previewBox.classList.add('hidden');
+      state.file = null;
+      state.objectUrl = null;
+      state.peaks = [];
+      state.segments = [];
+      fileInput.value = '';
+      clipList.innerHTML = '';
+      hideStatus();
+      workspaceSection.classList.add('hidden');
+      uploadSection.classList.remove('hidden');
+    });
+
+    // Core Step 1: Decode audio track locally in RAM using Web Audio API
+    async function handleVideoFile(file) {
+      if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
+      state.file = file;
+      state.objectUrl = URL.createObjectURL(file);
+      state.segments = [];
+      state.peaks = [];
+
+      uploadSection.classList.add('hidden');
+      workspaceSection.classList.remove('hidden');
+
+      const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+      fileNameEl.textContent = file.name;
+      fileStatsEl.textContent = `Loading... · ${sizeMb} MB`;
+      setStatus('Reading audio waveform in memory...', 25);
+
+      try {
+        const arrayBuffer = await file.arrayBuffer();
+        setStatus('Analyzing pauses and sound levels...', 60);
+
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const audioCtx = new AudioCtx();
+        const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+        state.duration = audioBuffer.duration;
+        state.sampleRate = audioBuffer.sampleRate;
+
+        // Mix down channels and compute 50ms RMS energy blocks
+        const numChannels = audioBuffer.numberOfChannels;
+        const totalSamples = audioBuffer.length;
+        const stepSamples = Math.max(1, Math.floor(state.sampleRate * state.windowSec));
+        const numWindows = Math.ceil(totalSamples / stepSamples);
+        const peaks = new Float32Array(numWindows);
+
+        const channels = [];
+        for (let c = 0; c < numChannels; c++) {
+          channels.push(audioBuffer.getChannelData(c));
+        }
+
+        for (let w = 0; w < numWindows; w++) {
+          const start = w * stepSamples;
+          const end = Math.min(totalSamples, start + stepSamples);
+          let sumSq = 0;
+          let count = 0;
+          // Stride by 4 for rapid scanning while keeping accurate envelope
+          for (let i = start; i < end; i += 4) {
+            let sample = 0;
+            for (let c = 0; c < numChannels; c++) {
+              sample += channels[c][i];
+            }
+            sample /= numChannels;
+            sumSq += sample * sample;
+            count++;
+          }
+          peaks[w] = count > 0 ? Math.sqrt(sumSq / count) : 0;
+        }
+
+        await audioCtx.close();
+        state.peaks = peaks;
+
+        fileStatsEl.textContent = `${formatTime(state.duration)} · ${sizeMb} MB`;
+        hideStatus();
+        recalculateCuts();
+      } catch (err) {
+        setStatus('Could not decode audio track from this video format. Try an MP4 or MOV file.', 0);
+      }
+    }
+
+    // Core Step 2: Detect intentional silences >= minSilenceSec
+    function recalculateCuts() {
+      if (!state.peaks.length) return;
+
+      const minSilenceSec = parseFloat(minSilenceInput.value);
+      const thresholdDb = parseFloat(thresholdDbInput.value);
+      const paddingSec = parseFloat(paddingSecInput.value);
+
+      minSilenceVal.textContent = `${minSilenceSec.toFixed(1)}s`;
+      thresholdDbVal.textContent = `${thresholdDb} dB`;
+      paddingSecVal.textContent = `${paddingSec.toFixed(2)}s`;
+      legendSecEl.textContent = minSilenceSec.toFixed(1);
+
+      const ampThreshold = dbToLinear(thresholdDb);
+      const minSilentWindows = Math.ceil(minSilenceSec / state.windowSec);
+      const peaks = state.peaks;
+      const n = peaks.length;
+
+      // Find contiguous silent runs >= minSilentWindows
+      const silentRuns = [];
+      let runStart = -1;
+
+      for (let i = 0; i < n; i++) {
+        if (peaks[i] < ampThreshold) {
+          if (runStart === -1) runStart = i;
+        } else {
+          if (runStart !== -1) {
+            if (i - runStart >= minSilentWindows) {
+              silentRuns.push([runStart * state.windowSec, i * state.windowSec]);
+            }
+            runStart = -1;
+          }
+        }
+      }
+      if (runStart !== -1 && n - runStart >= minSilentWindows) {
+        silentRuns.push([runStart * state.windowSec, state.duration]);
+      }
+
+      // Invert silent runs into active speech segments with edge padding
+      const rawSegments = [];
+      let cursor = 0;
+
+      for (const [silStart, silEnd] of silentRuns) {
+        if (silStart > cursor) {
+          rawSegments.push([cursor, silStart]);
+        }
+        cursor = silEnd;
+      }
+      if (cursor < state.duration) {
+        rawSegments.push([cursor, state.duration]);
+      }
+
+      // Apply padding buffer and merge any overlapping segments
+      const padded = rawSegments
+        .map(([s, e]) => [
+          Math.max(0, s - paddingSec),
+          Math.min(state.duration, e + paddingSec)
+        ])
+        .filter(([s, e]) => e - s >= 0.35); // Drop accidental sub-350ms blips
+
+      const merged = [];
+      for (const seg of padded) {
+        if (!merged.length) {
+          merged.push(seg);
+        } else {
+          const prev = merged[merged.length - 1];
+          if (seg[0] <= prev[1] + 0.05) {
+            prev[1] = Math.max(prev[1], seg[1]);
+          } else {
+            merged.push(seg);
+          }
+        }
+      }
+
+      state.segments = merged.map(([start, end], idx) => ({
+        id: idx + 1,
+        start,
+        end,
+        blob: null,
+        ext: null
+      }));
+
+      drawWaveform();
+      renderClipList();
+    }
+
+    minSilenceInput.addEventListener('input', recalculateCuts);
+    thresholdDbInput.addEventListener('input', recalculateCuts);
+    paddingSecInput.addEventListener('input', recalculateCuts);
+
+    // Draw clean minimalist waveform & keep/cut regions
+    function drawWaveform() {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = waveformCanvas.getBoundingClientRect();
+      const width = Math.max(300, Math.floor(rect.width));
+      const height = 112;
+      waveformCanvas.width = width * dpr;
+      waveformCanvas.height = height * dpr;
+      wfCtx.scale(dpr, dpr);
+
+      const isDark = currentTheme === 'dark';
+      const bg = isDark ? '#1A1A19' : '#EFEFED';
+      const keepFill = isDark ? 'rgba(76, 175, 122, 0.18)' : 'rgba(42, 111, 75, 0.14)';
+      const barKeep = isDark ? '#E8E8E3' : '#1E1E1C';
+      const barCut = isDark ? '#5A5A55' : '#B5B5AE';
+      const cutMarker = isDark ? '#E05A54' : '#C93B36';
+
+      wfCtx.fillStyle = bg;
+      wfCtx.fillRect(0, 0, width, height);
+
+      if (!state.duration || !state.peaks.length) return;
+
+      // Highlight kept segments
+      wfCtx.fillStyle = keepFill;
+      for (const seg of state.segments) {
+        const x0 = (seg.start / state.duration) * width;
+        const x1 = (seg.end / state.duration) * width;
+        wfCtx.fillRect(x0, 0, Math.max(1, x1 - x0), height);
+      }
+
+      // Draw waveform bars
+      const step = Math.max(1, Math.floor(state.peaks.length / width));
+      const midY = height / 2;
+
+      for (let x = 0; x < width; x++) {
+        const idx = Math.floor((x / width) * state.peaks.length);
+        let maxAmp = 0;
+        for (let k = 0; k < step && idx + k < state.peaks.length; k++) {
+          if (state.peaks[idx + k] > maxAmp) maxAmp = state.peaks[idx + k];
+        }
+        const t = (x / width) * state.duration;
+        const inKeep = state.segments.some(s => t >= s.start && t <= s.end);
+        // Gentle perceptual boost for visibility
+        const barH = Math.max(2, Math.min(height - 14, Math.pow(maxAmp, 0.65) * (height - 14)));
+        wfCtx.fillStyle = inKeep ? barKeep : barCut;
+        wfCtx.fillRect(x, midY - barH / 2, 1, barH);
+      }
+
+      // Draw thin cut boundary lines
+      wfCtx.fillStyle = cutMarker;
+      for (const seg of state.segments) {
+        const x0 = (seg.start / state.duration) * width;
+        const x1 = (seg.end / state.duration) * width;
+        wfCtx.fillRect(x0, 0, 1, height);
+        wfCtx.fillRect(x1, 0, 1, height);
+      }
+    }
+
+    window.addEventListener('resize', () => {
+      if (state.peaks.length) drawWaveform();
+    });
+
+    // Render clip list
+    function renderClipList() {
+      const totalKept = state.segments.reduce((acc, s) => acc + (s.end - s.start), 0);
+      const removedSec = Math.max(0, state.duration - totalKept);
+      summaryText.innerHTML = `<strong>${state.segments.length}</strong> clips &middot; ${formatTime(totalKept)} kept (${removedSec.toFixed(1)}s silence removed)`;
+
+      exportAllZipBtn.disabled = state.segments.length === 0 || state.isExporting;
+      clipList.innerHTML = '';
+
+      state.segments.forEach((seg, index) => {
+        const li = document.createElement('li');
+        li.className = 'clip-row';
+        const dur = (seg.end - seg.start).toFixed(1);
+
+        li.innerHTML = `
+          <div class="clip-info">
+            <span class="clip-num">#${String(index + 1).padStart(2, '0')}</span>
+            <div>
+              <div class="clip-time">${formatTime(seg.start)} &rarr; ${formatTime(seg.end)}</div>
+              <div class="clip-dur">${dur}s</div>
+            </div>
+          </div>
+          <div class="clip-actions">
+            <button type="button" class="mini-btn" data-action="preview" data-idx="${index}">Play</button>
+            <button type="button" class="mini-btn ${seg.blob ? 'ready' : ''}" data-action="download" data-idx="${index}">
+              ${seg.blob ? 'Save' : 'Cut'}
+            </button>
+            <button type="button" class="mini-btn remove" data-action="remove" data-idx="${index}" aria-label="Remove clip">&times;</button>
+          </div>
+        `;
+        clipList.appendChild(li);
+      });
+    }
+
+    // Clip actions: Preview, Individual Cut/Save, Remove
+    clipList.addEventListener('click', async (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn || state.isExporting) return;
+
+      const idx = parseInt(btn.dataset.idx, 10);
+      const action = btn.dataset.action;
+      const seg = state.segments[idx];
+      if (!seg) return;
+
+      if (action === 'remove') {
+        state.segments.splice(idx, 1);
+        drawWaveform();
+        renderClipList();
+      } else if (action === 'preview') {
+        playSegmentPreview(seg, idx + 1);
+      } else if (action === 'download') {
+        if (!seg.blob) {
+          state.isExporting = true;
+          renderClipList();
+          setStatus(`Cutting clip #${idx + 1}...`, 30);
+          try {
+            const res = await renderSegmentOffline(seg);
+            seg.blob = res.blob;
+            seg.ext = res.ext;
+          } catch (err) {
+            setStatus(`Export failed for clip #${idx + 1}: ${err.message}`, 0);
+            state.isExporting = false;
+            renderClipList();
+            return;
+          }
+          state.isExporting = false;
+          hideStatus();
+          renderClipList();
+        }
+        triggerDownload(seg.blob, buildClipFilename(idx + 1, seg.ext));
+      }
+    });
+
+    function playSegmentPreview(seg, num) {
+      previewBox.classList.remove('hidden');
+      previewLabel.textContent = `Clip #${String(num).padStart(2, '0')} (${formatTime(seg.start)} – ${formatTime(seg.end)})`;
+      if (previewVideo.src !== state.objectUrl) {
+        previewVideo.src = state.objectUrl;
+      }
+      state.stopPreviewAt = seg.end;
+      previewVideo.currentTime = seg.start;
+      previewVideo.play().catch(() => {});
+    }
+
+    previewVideo.addEventListener('timeupdate', () => {
+      if (state.stopPreviewAt !== null && previewVideo.currentTime >= state.stopPreviewAt) {
+        previewVideo.pause();
+        state.stopPreviewAt = null;
+      }
+    });
+
+    closePreviewBtn.addEventListener('click', () => {
+      previewVideo.pause();
+      state.stopPreviewAt = null;
+      previewBox.classList.add('hidden');
+    });
+
+    function buildClipFilename(num, ext) {
+      const base = (state.file?.name || 'video').replace(/\.[^/.]+$/, '');
+      return `${base}_clip_${String(num).padStart(2, '0')}.${ext}`;
+    }
+
+    function triggerDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    }
+
+    // Core Step 3: Offline clip trimming using browser native MediaRecorder + Canvas/Audio graph
+    // Works 100% offline on iOS Safari, Android Chrome, and Desktop without external WASM files.
+    function getSupportedMimeType() {
+      const candidates = [
+        { mime: 'video/mp4;codecs=avc1,mp4a.40.2', ext: 'mp4' },
+        { mime: 'video/mp4', ext: 'mp4' },
+        { mime: 'video/webm;codecs=vp9,opus', ext: 'webm' },
+        { mime: 'video/webm;codecs=vp8,opus', ext: 'webm' },
+        { mime: 'video/webm', ext: 'webm' }
+      ];
+      for (const c of candidates) {
+        if (window.MediaRecorder && MediaRecorder.isTypeSupported(c.mime)) {
+          return c;
+        }
+      }
+      return { mime: '', ext: 'webm' };
+    }
+
+    function renderSegmentOffline(seg) {
+      return new Promise((resolve, reject) => {
+        const video = document.createElement('video');
+        video.src = state.objectUrl;
+        video.playsInline = true;
+        video.preload = 'auto';
+        video.crossOrigin = 'anonymous';
+
+        video.addEventListener('error', () => reject(new Error('Could not load video stream.')));
+
+        video.addEventListener('loadedmetadata', async () => {
+          try {
+            const canvas = document.createElement('canvas');
+            canvas.width = video.videoWidth || 1280;
+            canvas.height = video.videoHeight || 720;
+            const ctx = canvas.getContext('2d');
+
+            // Route audio cleanly through Web Audio destination so audio is recorded without speaker echo
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            const audioCtx = new AudioCtx();
+            const sourceNode = audioCtx.createMediaElementSource(video);
+            const destNode = audioCtx.createMediaStreamDestination();
+            sourceNode.connect(destNode);
+
+            const canvasStream = canvas.captureStream(30);
+            const combinedTracks = [
+              ...canvasStream.getVideoTracks(),
+              ...destNode.stream.getAudioTracks()
+            ];
+            const combinedStream = new MediaStream(combinedTracks);
+
+            const format = getSupportedMimeType();
+            const options = format.mime ? { mimeType: format.mime, videoBitsPerSecond: 5_000_000 } : {};
+            const recorder = new MediaRecorder(combinedStream, options);
+            const chunks = [];
+
+            recorder.ondataavailable = (e) => {
+              if (e.data && e.data.size > 0) chunks.push(e.data);
+            };
+
+            recorder.onstop = async () => {
+              await audioCtx.close().catch(() => {});
+              video.pause();
+              video.removeAttribute('src');
+              const blob = new Blob(chunks, { type: format.mime || 'video/mp4' });
+              resolve({ blob, ext: format.ext });
+            };
+
+            // Seek to clip start
+            video.currentTime = seg.start;
+            await new Promise((r) => video.addEventListener('seeked', r, { once: true }));
+
+            let rafId = null;
+            let finished = false;
+
+            const finishClip = () => {
+              if (finished) return;
+              finished = true;
+              if (rafId) cancelAnimationFrame(rafId);
+              video.pause();
+              if (recorder.state !== 'inactive') {
+                recorder.stop();
+              }
+            };
+
+            const drawFrame = () => {
+              if (finished) return;
+              ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+              if (video.currentTime >= seg.end || video.ended) {
+                finishClip();
+                return;
+              }
+              rafId = requestAnimationFrame(drawFrame);
+            };
+
+            recorder.start(100);
+            await video.play();
+            drawFrame();
+          } catch (err) {
+            reject(err);
+          }
+        }, { once: true });
+      });
+    }
+
+    // Pure-JS Zero-Dependency ZIP Archiver (Store mode — instant, zero CPU overhead for already-compressed video)
+    const crcTable = (() => {
+      const table = new Uint32Array(256);
+      for (let i = 0; i < 256; i++) {
+        let c = i;
+        for (let k = 0; k < 8; k++) {
+          c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+        }
+        table[i] = c;
+      }
+      return table;
+    })();
+
+    function crc32(uint8) {
+      let crc = 0xFFFFFFFF;
+      for (let i = 0; i < uint8.length; i++) {
+        crc = crcTable[(crc ^ uint8[i]) & 0xFF] ^ (crc >>> 8);
+      }
+      return (crc ^ 0xFFFFFFFF) >>> 0;
+    }
+
+    async function buildZipBlob(files) {
+      // files: [{ name: string, blob: Blob }]
+      const encoder = new TextEncoder();
+      const localParts = [];
+      const centralParts = [];
+      let offset = 0;
+
+      for (const f of files) {
+        const nameBytes = encoder.encode(f.name);
+        const dataBytes = new Uint8Array(await f.blob.arrayBuffer());
+        const fileCrc = crc32(dataBytes);
+        const size = dataBytes.length;
+
+        // Local file header (30 bytes + name)
+        const localHeader = new ArrayBuffer(30);
+        const lv = new DataView(localHeader);
+        lv.setUint32(0, 0x04034b50, true); // Local file header signature
+        lv.setUint16(4, 20, true);         // Version needed
+        lv.setUint16(6, 0, true);          // General purpose bit flag
+        lv.setUint16(8, 0, true);          // Compression method: 0 (Store)
+        lv.setUint16(10, 0, true);         // Mod time
+        lv.setUint16(12, 0, true);         // Mod date
+        lv.setUint32(14, fileCrc, true);   // CRC-32
+        lv.setUint32(18, size, true);      // Compressed size
+        lv.setUint32(22, size, true);      // Uncompressed size
+        lv.setUint16(26, nameBytes.length, true);
+        lv.setUint16(28, 0, true);         // Extra field length
+
+        localParts.push(new Uint8Array(localHeader), nameBytes, dataBytes);
+
+        // Central directory file header (46 bytes + name)
+        const centralHeader = new ArrayBuffer(46);
+        const cv = new DataView(centralHeader);
+        cv.setUint32(0, 0x02014b50, true); // Central dir signature
+        cv.setUint16(4, 20, true);         // Version made by
+        cv.setUint16(6, 20, true);         // Version needed
+        cv.setUint16(8, 0, true);          // Flags
+        cv.setUint16(10, 0, true);         // Compression: Store
+        cv.setUint16(12, 0, true);         // Mod time
+        cv.setUint16(14, 0, true);         // Mod date
+        cv.setUint32(16, fileCrc, true);   // CRC-32
+        cv.setUint32(20, size, true);      // Compressed size
+        cv.setUint32(24, size, true);      // Uncompressed size
+        cv.setUint16(28, nameBytes.length, true);
+        cv.setUint16(30, 0, true);         // Extra field length
+        cv.setUint16(32, 0, true);         // Comment length
+        cv.setUint16(34, 0, true);         // Disk number start
+        cv.setUint16(36, 0, true);         // Internal file attrs
+        cv.setUint32(38, 0, true);         // External file attrs
+        cv.setUint32(42, offset, true);    // Relative offset of local header
+
+        centralParts.push(new Uint8Array(centralHeader), nameBytes);
+        offset += 30 + nameBytes.length + size;
+      }
+
+      const centralDirSize = centralParts.reduce((sum, p) => sum + p.length, 0);
+
+      // End of central directory record (22 bytes)
+      const eocd = new ArrayBuffer(22);
+      const ev = new DataView(eocd);
+      ev.setUint32(0, 0x06054b50, true);
+      ev.setUint16(4, 0, true);
+      ev.setUint16(6, 0, true);
+      ev.setUint16(8, files.length, true);
+      ev.setUint16(10, files.length, true);
+      ev.setUint32(12, centralDirSize, true);
+      ev.setUint32(16, offset, true);
+      ev.setUint16(20, 0, true);
+
+      return new Blob([...localParts, ...centralParts, new Uint8Array(eocd)], {
+        type: 'application/zip'
+      });
+    }
+
+    // Batch Export All to ZIP
+    exportAllZipBtn.addEventListener('click', async () => {
+      if (!state.segments.length || state.isExporting) return;
+      state.isExporting = true;
+      renderClipList();
+
+      const total = state.segments.length;
+      const zipEntries = [];
+
+      try {
+        for (let i = 0; i < total; i++) {
+          const seg = state.segments[i];
+          const pct = Math.round(((i + 0.2) / total) * 90);
+          setStatus(`Trimming clip ${i + 1} of ${total} (${formatTime(seg.start)} – ${formatTime(seg.end)})...`, pct);
+
+          if (!seg.blob) {
+            const res = await renderSegmentOffline(seg);
+            seg.blob = res.blob;
+            seg.ext = res.ext;
+          }
+
+          zipEntries.push({
+            name: buildClipFilename(i + 1, seg.ext),
+            blob: seg.blob
+          });
+        }
+
+        setStatus('Packaging clips into ZIP archive...', 95);
+        const zipBlob = await buildZipBlob(zipEntries);
+        const base = (state.file?.name || 'video').replace(/\.[^/.]+$/, '');
+        triggerDownload(zipBlob, `${base}_clips.zip`);
+
+        setStatus(`Done. ${total} clips exported.`, 100);
+        setTimeout(hideStatus, 2500);
+      } catch (err) {
+        setStatus(`Export interrupted: ${err.message}`, 0);
+      } finally {
+        state.isExporting = false;
+        renderClipList();
+      }
+    });
+  </script>
+</body>
+</html>

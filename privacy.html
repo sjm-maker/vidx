@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — SilenceCut</title>
+  <style>
+    :root {
+      --bg: #F7F7F5;
+      --fg: #141414;
+      --muted: #5C5C58;
+      --line: #DCDCD8;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #111111;
+        --fg: #F2F2EF;
+        --muted: #9A9A94;
+        --line: #2A2A28;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 2rem 1.25rem 4rem;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.65;
+      max-width: 680px;
+      margin-inline: auto;
+    }
+    header {
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 1.25rem;
+      margin-bottom: 2rem;
+    }
+    h1 {
+      font-size: 1.65rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      margin: 0 0 0.4rem;
+    }
+    .meta {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    h2 {
+      font-size: 1.05rem;
+      font-weight: 600;
+      margin: 1.75rem 0 0.5rem;
+    }
+    p, li {
+      font-size: 0.95rem;
+      color: var(--fg);
+    }
+    ul {
+      padding-left: 1.2rem;
+    }
+    a {
+      color: var(--fg);
+      text-underline-offset: 3px;
+    }
+    .back-link {
+      display: inline-block;
+      margin-top: 2.5rem;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Privacy Policy</h1>
+    <div class="meta">SilenceCut &middot; Last updated: December 2026</div>
+  </header>
+
+  <p><strong>SilenceCut</strong> is built on a strict offline-first, zero-storage architecture. Your videos, audio tracks, and exported clips never leave your device.</p>
+
+  <h2>1. No Data Collection or Cloud Uploads</h2>
+  <p>SilenceCut operates entirely inside your device's local browser or Android WebView environment. We do not operate any backend servers, analytics trackers, advertising SDKs, or cloud storage databases.</p>
+  <ul>
+    <li><strong>No Video Uploads:</strong> Selected video files are read strictly in your device's temporary memory (RAM) for silence detection and clip export.</li>
+    <li><strong>No Persistent History:</strong> SilenceCut does not save project history, thumbnails, or video files to local storage or IndexedDB. Closing or refreshing the app immediately clears all video data from memory.</li>
+    <li><strong>No Personal Information:</strong> We do not collect names, email addresses, device identifiers, IP addresses, or usage telemetry.</li>
+  </ul>
+
+  <h2>2. Offline Operation</h2>
+  <p>Once loaded, SilenceCut caches only its own user interface files (HTML, manifest, and icons) locally so the app can run without an internet connection. No user media is ever cached.</p>
+
+  <h2>3. Device Permissions</h2>
+  <p>SilenceCut only accesses video files that you explicitly select through your device's system file picker, and saves exported clips only when you tap Download.</p>
+
+  <h2>4. Children's Privacy</h2>
+  <p>Because SilenceCut collects zero personal data from any user, it complies with global children's privacy standards including COPPA and GDPR-K.</p>
+
+  <h2>5. Contact</h2>
+  <p>If you have questions regarding this Privacy Policy or the application, please open an issue on the project's GitHub repository.</p>
+
+  <a class="back-link" href="./index.html">&larr; Back to SilenceCut</a>
+</body>
+</html>
