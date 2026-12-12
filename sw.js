@@ -1,4 +1,4 @@
-const CACHE_NAME = 'silencecut-shell-v1';
+const CACHE_NAME = 'silencecut-shell-v2';
 const SHELL_ASSETS = [
   './',
   './index.html',
