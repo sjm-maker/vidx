@@ -101,7 +101,6 @@
       cursor: pointer;
     }
 
-    /* Direct full-box transparent file input overlay (100% reliable on iOS/iPadOS Safari) */
     .upload-zone {
       position: relative;
       display: block;
@@ -335,6 +334,10 @@
       font-size: 0.875rem;
     }
 
+    .status-box.error {
+      border-color: var(--cut);
+    }
+
     .progress-track {
       width: 100%;
       height: 4px;
@@ -471,13 +474,13 @@
       </div>
     </header>
 
-    <!-- STEP 1: Direct-Overlay File Input (tapping anywhere in the box taps the real <input>) -->
+    <!-- STEP 1: Direct-Overlay File Input -->
     <section id="uploadSection">
       <div class="upload-zone" id="dropZone">
-        <input type="file" id="fileInput" accept="video/*" class="direct-file-input" aria-label="Choose video file" />
-        <p class="upload-title">Select a video to strip silences</p>
-        <p class="upload-sub">Processes 100% locally in device memory. Nothing is saved or uploaded.</p>
-        <span class="btn-primary">Choose Video</span>
+        <input type="file" id="fileInput" accept="video/*,.mp4,.mov,.m4v,.webm" class="direct-file-input" aria-label="Choose video file" />
+        <p class="upload-title" id="uploadTitle">Select a video to strip silences</p>
+        <p class="upload-sub" id="uploadSub">Processes 100% locally in device memory. Nothing is saved or uploaded.</p>
+        <span class="btn-primary" id="uploadBtnLabel">Choose Video</span>
       </div>
     </section>
 
@@ -596,13 +599,16 @@
       windowSec: 0.05,
       segments: [],
       isExporting: false,
-      stopPreviewAt: null
+      stopPreviewAt: null,
+      handlingFile: false
     };
 
     const uploadSection = document.getElementById('uploadSection');
     const workspaceSection = document.getElementById('workspaceSection');
     const dropZone = document.getElementById('dropZone');
     const fileInput = document.getElementById('fileInput');
+    const uploadTitle = document.getElementById('uploadTitle');
+    const uploadSub = document.getElementById('uploadSub');
     const resetBtn = document.getElementById('resetBtn');
     const fileNameEl = document.getElementById('fileName');
     const fileStatsEl = document.getElementById('fileStats');
@@ -631,6 +637,7 @@
     const closePreviewBtn = document.getElementById('closePreviewBtn');
 
     function formatTime(sec) {
+      if (!isFinite(sec) || sec < 0) return '00:00.0';
       const m = Math.floor(sec / 60);
       const s = Math.floor(sec % 60);
       const ms = Math.floor((sec % 1) * 10);
@@ -641,8 +648,9 @@
       return Math.pow(10, db / 20);
     }
 
-    function setStatus(msg, pct = null) {
+    function setStatus(msg, pct = null, isError = false) {
       statusBox.classList.remove('hidden');
+      statusBox.classList.toggle('error', isError);
       statusText.textContent = msg;
       if (pct !== null) {
         progressFill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
@@ -651,8 +659,42 @@
 
     function hideStatus() {
       statusBox.classList.add('hidden');
+      statusBox.classList.remove('error');
       progressFill.style.width = '0%';
     }
+
+    function resetUploadText() {
+      uploadTitle.textContent = 'Select a video to strip silences';
+      uploadSub.textContent = 'Processes 100% locally in device memory. Nothing is saved or uploaded.';
+    }
+
+    // Immediate visual feedback the moment iOS Safari closes picker or starts preparing file
+    fileInput.addEventListener('click', () => {
+      uploadTitle.textContent = 'Opening picker...';
+      uploadSub.textContent = 'If selecting from Photo Library, iOS may take a few seconds to prepare the video.';
+    });
+
+    function onFileChosen(file) {
+      if (!file || state.handlingFile) return;
+      state.handlingFile = true;
+      handleVideoFile(file).finally(() => {
+        state.handlingFile = false;
+      });
+    }
+
+    fileInput.addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) {
+        onFileChosen(e.target.files[0]);
+      } else {
+        resetUploadText();
+      }
+    });
+
+    fileInput.addEventListener('input', (e) => {
+      if (e.target.files && e.target.files[0]) {
+        onFileChosen(e.target.files[0]);
+      }
+    });
 
     dropZone.addEventListener('dragover', (e) => {
       e.preventDefault();
@@ -663,12 +705,7 @@
       e.preventDefault();
       dropZone.classList.remove('dragover');
       if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-        handleVideoFile(e.dataTransfer.files[0]);
-      }
-    });
-    fileInput.addEventListener('change', (e) => {
-      if (e.target.files && e.target.files[0]) {
-        handleVideoFile(e.target.files[0]);
+        onFileChosen(e.dataTransfer.files[0]);
       }
     });
 
@@ -685,9 +722,27 @@
       fileInput.value = '';
       clipList.innerHTML = '';
       hideStatus();
+      resetUploadText();
       workspaceSection.classList.add('hidden');
       uploadSection.classList.remove('hidden');
     });
+
+    // Helper: read duration from <video> metadata first (instant, zero RAM overhead)
+    function probeVideoMetadata(url) {
+      return new Promise((resolve, reject) => {
+        const v = document.createElement('video');
+        v.preload = 'metadata';
+        v.muted = true;
+        v.playsInline = true;
+        v.onloadedmetadata = () => {
+          const dur = v.duration;
+          v.removeAttribute('src');
+          resolve(dur);
+        };
+        v.onerror = () => reject(new Error('Safari could not read this video file.'));
+        v.src = url;
+      });
+    }
 
     async function handleVideoFile(file) {
       if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
@@ -700,14 +755,25 @@
       workspaceSection.classList.remove('hidden');
 
       const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
-      fileNameEl.textContent = file.name;
-      fileStatsEl.textContent = `Loading... · ${sizeMb} MB`;
-      setStatus('Reading audio waveform in memory...', 25);
+      fileNameEl.textContent = file.name || 'Selected Video';
+      fileStatsEl.textContent = `Checking video · ${sizeMb} MB`;
+      setStatus(`Reading "${file.name}" (${sizeMb} MB)...`, 15);
 
       try {
-        const arrayBuffer = await file.arrayBuffer();
-        setStatus('Analyzing pauses and sound levels...', 60);
+        // Step A: Verify video metadata immediately
+        const metaDur = await probeVideoMetadata(state.objectUrl);
+        if (isFinite(metaDur) && metaDur > 0) {
+          state.duration = metaDur;
+          fileStatsEl.textContent = `${formatTime(metaDur)} · ${sizeMb} MB`;
+        }
 
+        // Yield 1 frame so Safari paints the workspace and progress bar before heavy decoding
+        await new Promise((r) => setTimeout(r, 50));
+
+        setStatus('Extracting audio track in memory...', 40);
+        const arrayBuffer = await file.arrayBuffer();
+
+        setStatus('Decoding audio waveform...', 70);
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         const audioCtx = new AudioCtx();
         const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
@@ -742,14 +808,15 @@
           peaks[w] = count > 0 ? Math.sqrt(sumSq / count) : 0;
         }
 
-        await audioCtx.close();
+        await audioCtx.close().catch(() => {});
         state.peaks = peaks;
 
         fileStatsEl.textContent = `${formatTime(state.duration)} · ${sizeMb} MB`;
         hideStatus();
         recalculateCuts();
       } catch (err) {
-        setStatus('Could not decode audio track from this video format. Try an MP4 or MOV file.', 0);
+        const reason = err && err.message ? err.message : 'Memory limit or unsupported audio codec.';
+        setStatus(`Could not scan audio (${reason}). If this file is very large (>300 MB), try a shorter clip or pick it from the Files app.`, 0, true);
       }
     }
 
@@ -954,7 +1021,7 @@
             seg.blob = res.blob;
             seg.ext = res.ext;
           } catch (err) {
-            setStatus(`Export failed for clip #${idx + 1}: ${err.message}`, 0);
+            setStatus(`Export failed for clip #${idx + 1}: ${err.message}`, 0, true);
             state.isExporting = false;
             renderClipList();
             return;
@@ -1229,7 +1296,7 @@
         setStatus(`Done. ${total} clips exported.`, 100);
         setTimeout(hideStatus, 2500);
       } catch (err) {
-        setStatus(`Export interrupted: ${err.message}`, 0);
+        setStatus(`Export interrupted: ${err.message}`, 0, true);
       } finally {
         state.isExporting = false;
         renderClipList();
